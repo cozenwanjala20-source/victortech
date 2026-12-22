@@ -44,11 +44,7 @@ export function VictorPortraitFrame({ className = '', showCaption = false }) {
         )}
       </div>
 
-      {showCaption && (
-        <p className="mt-3 text-xs text-slate-500 text-center">
-          Update <span className="font-mono text-slate-700">profileImage</span> in <span className="font-mono text-slate-700">siteConfig.js</span> anytime to change this photo.
-        </p>
-      )}
+  
     </div>
   );
 }
