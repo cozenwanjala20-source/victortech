@@ -19,9 +19,9 @@ export const siteConfig = {
   stats: [
     {
       id: 'projects',
-      value: '—',
+      value: '17 projects',
       label: 'Projects Completed',
-      note: 'Editable placeholder',
+      
     },
     {
       id: 'technologies',
@@ -31,15 +31,15 @@ export const siteConfig = {
     },
     {
       id: 'clients',
-      value: '—',
+      value: '10',
       label: 'Clients Served',
-      note: 'Editable placeholder',
+      
     },
     {
       id: 'experience',
-      value: '—',
+      value: '1 year 3 months',
       label: 'Years of Experience',
-      note: 'Editable placeholder',
+      
     },
   ],
 
