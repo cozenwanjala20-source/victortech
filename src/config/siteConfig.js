@@ -19,7 +19,7 @@ export const siteConfig = {
   stats: [
     {
       id: 'projects',
-      value: '17 projects',
+      value: '17',
       label: 'Projects Completed',
       
     },
