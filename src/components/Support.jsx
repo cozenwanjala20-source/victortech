@@ -10,6 +10,7 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { siteConfig, formatCurrency } from '../config/siteConfig.js';
+import { resolveTurnstileToken } from '../utils/turnstile.js';
 import TurnstileWidget from './TurnstileWidget.jsx';
 
 export default function Support() {
@@ -48,6 +49,8 @@ export default function Support() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    const formToken = new FormData(e.currentTarget).get('cf-turnstile-response');
+    const paymentToken = resolveTurnstileToken(turnstileToken, formToken);
 
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError('Please enter a valid positive amount.');
@@ -69,7 +72,7 @@ export default function Support() {
       return;
     }
 
-    if (!turnstileToken) {
+    if (!paymentToken) {
       setError('Please complete the payment security verification before proceeding.');
       return;
     }
@@ -92,7 +95,7 @@ export default function Support() {
               name: name.trim(),
               email: email.trim(),
               message: message.trim(),
-              turnstileToken,
+              turnstileToken: paymentToken,
             }
           : {
               amount: numericAmount,
@@ -100,7 +103,7 @@ export default function Support() {
               name: name.trim(),
               email: email.trim(),
               message: message.trim(),
-              turnstileToken,
+              turnstileToken: paymentToken,
             };
 
       const response = await fetch(endpoint, {
@@ -408,7 +411,7 @@ export default function Support() {
 
                 <button
                   type="submit"
-                  disabled={submitting || !turnstileToken}
+                  disabled={submitting}
                   className="vt-btn-primary px-6 py-3 text-sm sm:text-base cursor-pointer"
                 >
                   {submitting ? (
