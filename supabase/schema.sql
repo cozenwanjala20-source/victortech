@@ -6,7 +6,7 @@
 create extension if not exists "pgcrypto";
 
 -- ----------------------------------------------------------------------------
--- 1. SUPPORT PAYMENTS (Paystack + NOWPayments Crypto verified contributions)
+-- 1. SUPPORT PAYMENTS (Paystack, Pesapal, and NOWPayments contributions)
 -- Only server-side API endpoints (using SUPABASE_SERVICE_ROLE_KEY) may insert,
 -- update, or read payment records. Public callers cannot read contributor PII.
 -- ----------------------------------------------------------------------------
@@ -21,7 +21,7 @@ create table if not exists public.support_payments (
   payment_status text not null default 'pending'
     check (payment_status in ('pending', 'success', 'failed', 'abandoned')),
   payment_provider text not null default 'paystack'
-    check (payment_provider in ('paystack', 'nowpayments')),
+    check (payment_provider in ('paystack', 'nowpayments', 'pesapal')),
   external_payment_id text unique,
   crypto_currency text,
   channel text,
@@ -38,6 +38,11 @@ alter table public.support_payments
   add column if not exists external_payment_id text;
 alter table public.support_payments
   add column if not exists crypto_currency text;
+alter table public.support_payments
+  drop constraint if exists support_payments_payment_provider_check;
+alter table public.support_payments
+  add constraint support_payments_payment_provider_check
+  check (payment_provider in ('paystack', 'nowpayments', 'pesapal'));
 
 create index if not exists idx_support_payments_status
   on public.support_payments (payment_status);

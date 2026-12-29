@@ -34,7 +34,7 @@ export default function Services() {
               How I can help bring your idea online
             </h2>
             <p className="mt-3 text-base text-slate-600 leading-relaxed">
-              From business websites to full-stack platforms with Paystack payments and Supabase databases.
+              From business websites to full-stack platforms with Paystack, Pesapal, and Supabase integrations.
             </p>
           </div>
           <Link to="/contact" className="vt-btn-secondary px-5 py-2.5 text-sm self-start md:self-auto">

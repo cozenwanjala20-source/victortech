@@ -23,7 +23,7 @@ export default function Footer() {
               {siteConfig.brandName}
             </Link>
             <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-sm">
-              Full-stack web development, responsive interfaces, Supabase databases, and Paystack &amp; crypto payment integrations built with clarity and precision.
+              Full-stack web development, responsive interfaces, Supabase databases, and Paystack, Pesapal, and crypto payment integrations built with clarity and precision.
             </p>
             <a
               href={`mailto:${siteConfig.contactEmail}`}

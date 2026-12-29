@@ -2,7 +2,6 @@
 	"appId": "com.victortechsolution.app",
 	"appName": "Victor Tech Solution",
 	"webDir": "dist",
-	"bundledWebRuntime": false,
 	"android": {
 		"allowMixedContent": false
 	}

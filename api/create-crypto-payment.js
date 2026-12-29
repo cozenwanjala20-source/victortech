@@ -62,11 +62,20 @@ export default async function handler(req, res) {
     });
   }
 
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return res.status(503).json({
+      error:
+        'Crypto payment records are not configured. Add Supabase URL and service-role credentials before enabling checkout.',
+    });
+  }
+
   try {
     const body = parseJsonBody(req, 12_288);
     const rawAmount = Number(body.amount);
-    const priceCurrency = String(
-      process.env.NOWPAYMENTS_PRICE_CURRENCY || body.currency || 'USD'
+    const priceCurrency = String(body.currency || 'USD').trim().toUpperCase();
+    const configuredPriceCurrency = String(
+      process.env.NOWPAYMENTS_PRICE_CURRENCY || priceCurrency
     )
       .trim()
       .toUpperCase();
@@ -74,8 +83,18 @@ export default async function handler(req, res) {
     if (!ALLOWED_PRICE_CURRENCIES.has(priceCurrency)) {
       return res.status(400).json({ error: 'Unsupported currency.' });
     }
+    if (configuredPriceCurrency !== priceCurrency) {
+      return res.status(503).json({
+        error: 'The configured NOWPayments currency does not match the selected checkout currency.',
+      });
+    }
 
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 1_000_000) {
+    if (
+      !Number.isFinite(rawAmount) ||
+      rawAmount <= 0 ||
+      Math.abs(rawAmount * 100 - Math.round(rawAmount * 100)) > 1e-7 ||
+      rawAmount > 1_000_000
+    ) {
       return res.status(400).json({
         error: `Please enter a valid positive amount in ${priceCurrency}.`,
       });
@@ -148,21 +167,24 @@ export default async function handler(req, res) {
     }
 
     // Store pending payment record server-side (metadata never echoed publicly)
-    const supabaseAdmin = getSupabaseAdmin();
-    if (supabaseAdmin) {
-      await supabaseAdmin.from('support_payments').insert({
-        reference: orderId,
-        contributor_name: contributorName || null,
-        contributor_email: rawEmail || null,
-        message: message || null,
-        amount: Number(rawAmount.toFixed(2)),
-        currency: priceCurrency,
-        payment_status: 'pending',
-        payment_provider: 'nowpayments',
-        external_payment_id: data?.id ? String(data.id) : null,
-        crypto_currency: payCurrencyRaw || null,
-        channel: 'crypto',
-        raw_event: 'nowpayments.invoice.create',
+    const { error: recordError } = await supabaseAdmin.from('support_payments').insert({
+      reference: orderId,
+      contributor_name: contributorName || null,
+      contributor_email: rawEmail || null,
+      message: message || null,
+      amount: Number(rawAmount.toFixed(2)),
+      currency: priceCurrency,
+      payment_status: 'pending',
+      payment_provider: 'nowpayments',
+      external_payment_id: data?.id ? String(data.id) : null,
+      crypto_currency: payCurrencyRaw || null,
+      channel: 'crypto',
+      raw_event: 'nowpayments.invoice.create',
+    });
+    if (recordError) {
+      console.error('create-crypto-payment record error:', recordError.message);
+      return res.status(503).json({
+        error: 'Unable to save this crypto payment before checkout. Please try again shortly.',
       });
     }
 

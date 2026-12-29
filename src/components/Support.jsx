@@ -7,6 +7,7 @@ import {
   Lock,
   CreditCard,
   Coins,
+  WalletCards,
 } from 'lucide-react';
 import { siteConfig, formatCurrency } from '../config/siteConfig.js';
 import TurnstileWidget from './TurnstileWidget.jsx';
@@ -14,7 +15,7 @@ import TurnstileWidget from './TurnstileWidget.jsx';
 export default function Support() {
   const { currency, minAmount, presetAmounts, title, description, crypto } = siteConfig.support;
 
-  const [method, setMethod] = useState('paystack'); // 'paystack' | 'crypto'
+  const [method, setMethod] = useState('paystack');
   const [amountInput, setAmountInput] = useState(String(presetAmounts[1] || 100));
   const [payCurrency, setPayCurrency] = useState('');
   const [name, setName] = useState('');
@@ -24,7 +25,6 @@ export default function Support() {
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
 
   const handleTurnstileChange = useCallback((token) => {
     setTurnstileToken(token);
@@ -41,7 +41,6 @@ export default function Support() {
     if (nextMethod === method) return;
     setMethod(nextMethod);
     setError('');
-    setInfoMessage('');
     const nextPresets = nextMethod === 'crypto' ? crypto.presetAmounts : presetAmounts;
     setAmountInput(String(nextPresets[1] || nextPresets[0]));
   }
@@ -49,10 +48,19 @@ export default function Support() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
-    setInfoMessage('');
 
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError('Please enter a valid positive amount.');
+      return;
+    }
+
+    if (Math.abs(numericAmount * 100 - Math.round(numericAmount * 100)) > 1e-7) {
+      setError('Please enter an amount with no more than two decimal places.');
+      return;
+    }
+
+    if (method === 'pesapal' && !email.trim()) {
+      setError('Enter your email address to continue with Pesapal.');
       return;
     }
 
@@ -69,7 +77,11 @@ export default function Support() {
     setSubmitting(true);
     try {
       const endpoint =
-        method === 'crypto' ? '/api/create-crypto-payment' : '/api/create-support-payment';
+        method === 'crypto'
+          ? '/api/create-crypto-payment'
+          : method === 'pesapal'
+            ? '/api/create-pesapal-payment'
+            : '/api/create-support-payment';
 
       const payload =
         method === 'crypto'
@@ -99,17 +111,7 @@ export default function Support() {
 
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        setInfoMessage(
-          method === 'crypto'
-            ? `NOWPayments crypto checkout endpoint (${endpoint}) is ready for deployment. To activate live crypto gifts for ${formatCurrency(
-                numericAmount,
-                activeCurrency
-              )}, deploy to Vercel with NOWPAYMENTS_API_KEY, NOWPAYMENTS_IPN_SECRET, and Supabase credentials.`
-            : `Paystack checkout endpoint (${endpoint}) is ready for deployment. To activate live payments for ${formatCurrency(
-                numericAmount,
-                activeCurrency
-              )}, deploy to Vercel with PAYSTACK_SECRET_KEY, VITE_SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY configured.`
-        );
+        setError('Payment service returned an invalid response. Please try again later.');
         return;
       }
 
@@ -129,18 +131,28 @@ export default function Support() {
           setError('NOWPayments did not return a valid invoice URL.');
         }
       } else if (
+        method === 'pesapal' &&
+        data?.authorization_url &&
+        /^https:\/\/(?:pay\.pesapal\.com|cybqa\.pesapal\.com)\//.test(data.authorization_url)
+      ) {
+        window.location.assign(data.authorization_url);
+      } else if (
         data?.authorization_url &&
         /^https:\/\/checkout\.paystack\.com\//.test(data.authorization_url)
       ) {
         window.location.assign(data.authorization_url);
       } else {
-        setError('Paystack did not return a valid checkout URL.');
+        setError(
+          method === 'pesapal'
+            ? 'Pesapal did not return a valid checkout URL.'
+            : 'Paystack did not return a valid checkout URL.'
+        );
       }
     } catch {
-      setInfoMessage(
+      setError(
         method === 'crypto'
-          ? 'Crypto payment server is not reachable in this static preview. Deploy on Vercel with NOWPAYMENTS_API_KEY to launch live crypto checkout.'
-          : 'Payment server is not reachable in this static preview. Deploy on Vercel with your Paystack secret key to launch live checkout.'
+          ? 'Crypto checkout could not be reached. Please try again later.'
+          : `${method === 'pesapal' ? 'Pesapal' : 'Payment'} checkout could not be reached. Please try again later.`
       );
     } finally {
       setSubmitting(false);
@@ -168,10 +180,10 @@ export default function Support() {
                 <ShieldCheck className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Paystack &amp; Crypto (NOWPayments)
+                    Paystack, Pesapal &amp; Crypto
                   </h3>
                   <p className="mt-0.5 text-sm text-slate-600">
-                    Contribute any positive amount using card/M-Pesa/bank via Paystack or popular cryptocurrencies via NOWPayments. Both are verified strictly server-side with signed HMAC-SHA512 webhooks.
+                    Pay with card or M-Pesa using Paystack, open Pesapal checkout for its available options (including Google Pay when enabled on your account), or use cryptocurrency through NOWPayments.
                   </p>
                 </div>
               </div>
@@ -196,14 +208,14 @@ export default function Support() {
               <div
                 role="tablist"
                 aria-label="Payment method"
-                className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl mb-6"
+                className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mb-6"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={method === 'paystack'}
                   onClick={() => handleMethodSwitch('paystack')}
-                  className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     method === 'paystack'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -215,9 +227,23 @@ export default function Support() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={method === 'pesapal'}
+                  onClick={() => handleMethodSwitch('pesapal')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    method === 'pesapal'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <WalletCards className="w-4 h-4" />
+                  <span>Pesapal</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={method === 'crypto'}
                   onClick={() => handleMethodSwitch('crypto')}
-                  className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     method === 'crypto'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -268,7 +294,7 @@ export default function Support() {
                     id="support-amount"
                     type="number"
                     min={minAmount}
-                    step="any"
+                    step="0.01"
                     required
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
@@ -325,11 +351,15 @@ export default function Support() {
                     htmlFor="support-email"
                     className="block text-sm font-medium text-slate-700"
                   >
-                    Email address <span className="text-slate-400 font-normal">(optional)</span>
+                    Email address{' '}
+                    <span className="text-slate-400 font-normal">
+                      {method === 'pesapal' ? '(required for Pesapal)' : '(optional)'}
+                    </span>
                   </label>
                   <input
                     id="support-email"
                     type="email"
+                    required={method === 'pesapal'}
                     maxLength={254}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -391,6 +421,11 @@ export default function Support() {
                       <Coins className="w-4 h-4" />
                       <span>Pay with Crypto</span>
                     </>
+                  ) : method === 'pesapal' ? (
+                    <>
+                      <WalletCards className="w-4 h-4" />
+                      <span>Continue to Pesapal</span>
+                    </>
                   ) : (
                     <>
                       <Heart className="w-4 h-4" />
@@ -410,20 +445,12 @@ export default function Support() {
                 </div>
               )}
 
-              {infoMessage && (
-                <div
-                  role="status"
-                  className="mt-4 px-4 py-3 rounded-xl border border-blue-200 bg-blue-50 text-sm text-blue-900 flex items-start gap-2.5"
-                >
-                  <ShieldCheck className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-                  <span>{infoMessage}</span>
-                </div>
-              )}
-
               <p className="mt-4 text-xs text-slate-500">
                 {method === 'crypto'
                   ? 'Crypto payments are processed securely by NOWPayments. You will be redirected to their hosted invoice page to send your chosen coin.'
-                  : 'Payments are processed securely by Paystack. You will be redirected to Paystack Checkout to complete your contribution.'}
+                  : method === 'pesapal'
+                    ? 'Pesapal checkout displays the payment methods enabled for your merchant account. Google Pay appears only when it is supported and enabled.'
+                    : 'Payments are processed securely by Paystack. You will be redirected to Paystack Checkout to complete your contribution.'}
               </p>
             </form>
           </div>

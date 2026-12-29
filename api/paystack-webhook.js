@@ -60,6 +60,11 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Paystack secret key is not configured.' });
   }
 
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: 'Payment records are not configured.' });
+  }
+
   try {
     const rawBody = await readRawBody(req);
     const signature = req.headers['x-paystack-signature'];
@@ -88,27 +93,33 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid webhook transaction payload.' });
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin) {
-      return res.status(200).json({ received: true, stored: false });
-    }
-
     // Prevent duplicate processing of already-verified payments
-    const { data: existing } = await supabaseAdmin
+    const { data: existing, error: lookupError } = await supabaseAdmin
       .from('support_payments')
-      .select('payment_status')
+      .select('amount, currency, payment_status, payment_provider')
       .eq('reference', reference)
       .maybeSingle();
+    if (lookupError) throw lookupError;
 
     if (existing?.payment_status === 'success') {
       return res.status(200).json({ received: true, duplicate: true });
     }
+    if (!existing) {
+      return res.status(404).json({ error: 'Payment reference was not found.' });
+    }
+    if (
+      existing.payment_provider !== 'paystack' ||
+      Math.round(Number(existing.amount) * 100) !== Number(tx.amount) ||
+      String(existing.currency).toUpperCase() !== currency
+    ) {
+      return res.status(400).json({ error: 'Webhook transaction does not match the original payment.' });
+    }
 
     const meta = tx.metadata && typeof tx.metadata === 'object' ? tx.metadata : {};
 
-    await supabaseAdmin.from('support_payments').upsert(
-      {
-        reference,
+    const { error: updateError } = await supabaseAdmin
+      .from('support_payments')
+      .update({
         contributor_name: meta.contributor_name ? String(meta.contributor_name).slice(0, 120) : null,
         contributor_email: meta.contributor_email
           ? String(meta.contributor_email).slice(0, 254)
@@ -121,9 +132,9 @@ export default async function handler(req, res) {
         paystack_transaction_id: Number.isFinite(Number(tx.id)) ? Number(tx.id) : null,
         raw_event: 'charge.success',
         verified_at: new Date().toISOString(),
-      },
-      { onConflict: 'reference' }
-    );
+      })
+      .eq('reference', reference);
+    if (updateError) throw updateError;
 
     return res.status(200).json({ received: true, processed: true });
   } catch (err) {

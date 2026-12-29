@@ -3,7 +3,11 @@ import { XCircle, ArrowLeft, RefreshCw } from 'lucide-react';
 
 export default function PaymentFailed() {
   const [searchParams] = useSearchParams();
-  const reference = searchParams.get('reference') || '';
+  const reference =
+    searchParams.get('reference') || searchParams.get('OrderMerchantReference') || '';
+  const provider = (searchParams.get('provider') || '').toLowerCase();
+  const providerName =
+    provider === 'nowpayments' ? 'crypto (NOWPayments)' : provider === 'pesapal' ? 'Pesapal' : 'Paystack';
 
   return (
     <section className="py-20 sm:py-28 bg-white">
@@ -17,7 +21,7 @@ export default function PaymentFailed() {
             Payment cancelled or failed
           </h1>
           <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-            Your {searchParams.get('provider') === 'nowpayments' ? 'crypto (NOWPayments)' : 'Paystack'} transaction was not completed and no verified payment has been recorded. You are welcome to try again whenever you are ready.
+            Your {providerName} transaction was not completed and no verified payment has been recorded. You are welcome to try again whenever you are ready.
           </p>
 
           {reference && (

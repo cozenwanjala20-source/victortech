@@ -88,6 +88,11 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'NOWPayments IPN secret is not configured.' });
   }
 
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: 'Crypto payment records are not configured.' });
+  }
+
   try {
     const rawBody = await readRawBody(req);
     const payload = JSON.parse(rawBody.toString('utf8'));
@@ -112,25 +117,31 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid payment amount or currency.' });
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin) {
-      return res.status(200).json({ received: true, stored: false });
-    }
-
     // Prevent duplicate overwrite once already confirmed as success
-    const { data: existing } = await supabaseAdmin
+    const { data: existing, error: lookupError } = await supabaseAdmin
       .from('support_payments')
-      .select('payment_status')
+      .select('amount, currency, payment_status, payment_provider')
       .eq('reference', orderId)
       .maybeSingle();
+    if (lookupError) throw lookupError;
 
     if (existing?.payment_status === 'success') {
       return res.status(200).json({ received: true, duplicate: true });
     }
+    if (!existing) {
+      return res.status(404).json({ error: 'Crypto payment reference was not found.' });
+    }
+    if (
+      existing.payment_provider !== 'nowpayments' ||
+      Number(Number(existing.amount).toFixed(2)) !== Number(priceAmount.toFixed(2)) ||
+      String(existing.currency).toUpperCase() !== priceCurrency
+    ) {
+      return res.status(400).json({ error: 'IPN payment does not match the original invoice.' });
+    }
 
-    await supabaseAdmin.from('support_payments').upsert(
-      {
-        reference: orderId,
+    const { error: updateError } = await supabaseAdmin
+      .from('support_payments')
+      .update({
         amount: priceAmount,
         currency: priceCurrency,
         payment_status: mappedStatus,
@@ -140,9 +151,9 @@ export default async function handler(req, res) {
         channel: 'crypto',
         raw_event: `nowpayments.${String(payload?.payment_status || 'unknown').slice(0, 40)}`,
         verified_at: mappedStatus === 'success' ? new Date().toISOString() : null,
-      },
-      { onConflict: 'reference' }
-    );
+      })
+      .eq('reference', orderId);
+    if (updateError) throw updateError;
 
     return res.status(200).json({ received: true, status: mappedStatus });
   } catch (err) {

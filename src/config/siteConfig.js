@@ -9,7 +9,7 @@ export const siteConfig = {
   heroSubline:
     'Building modern digital experiences through technology, creativity and innovation.',
   heroDescription:
-    'I partner with founders, growing businesses, and teams to design and engineer fast, dependable web applications—from responsive interfaces to Supabase databases and Paystack payment workflows.',
+    'I partner with founders, growing businesses, and teams to design and engineer fast, dependable web applications—from responsive interfaces to Supabase databases and secure payment workflows.',
   profileImage: '/src/assets/images/jkv.jpg',
   profileImageAlt: 'Victor – Founder of Victor Tech Solution',
   contactEmail: 'victortech035@gmail.com', // Replace with your real email address
@@ -201,7 +201,7 @@ export const siteConfig = {
       title: 'Payment Gateway Integration',
       icon: 'CreditCard',
       description:
-        'End-to-end Paystack checkout integration with server-side verification, HMAC webhooks, and duplicate protection.',
+        'End-to-end Paystack and Pesapal checkout integrations with server-side verification, IPN updates, and duplicate protection.',
     },
     {
       id: 'website-maintenance',

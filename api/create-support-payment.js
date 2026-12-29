@@ -52,15 +52,28 @@ export default async function handler(req, res) {
     });
   }
 
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return res.status(503).json({
+      error: 'Payment records are not configured. Add Supabase URL and service-role credentials.',
+    });
+  }
+
   try {
     const body = parseJsonBody(req, 12_288);
     const rawAmount = Number(body.amount);
-    const currency = String(process.env.PAYSTACK_CURRENCY || body.currency || 'KES')
+    const currency = String(body.currency || 'KES').trim().toUpperCase();
+    const configuredCurrency = String(process.env.PAYSTACK_CURRENCY || currency)
       .trim()
       .toUpperCase();
 
     if (!ALLOWED_CURRENCIES.has(currency)) {
       return res.status(400).json({ error: 'Unsupported currency.' });
+    }
+    if (configuredCurrency !== currency) {
+      return res.status(503).json({
+        error: 'The configured Paystack currency does not match the selected checkout currency.',
+      });
     }
 
     const amountInMinorUnits = Math.round(rawAmount * 100);
@@ -70,6 +83,7 @@ export default async function handler(req, res) {
     if (
       !Number.isFinite(rawAmount) ||
       rawAmount < minAmount ||
+      Math.abs(rawAmount * 100 - amountInMinorUnits) > 1e-7 ||
       amountInMinorUnits < 1 ||
       rawAmount > 10_000_000
     ) {
@@ -143,18 +157,21 @@ export default async function handler(req, res) {
       });
     }
 
-    // Record initial pending transaction server-side when Supabase service role is configured
-    const supabaseAdmin = getSupabaseAdmin();
-    if (supabaseAdmin) {
-      await supabaseAdmin.from('support_payments').insert({
-        reference,
-        contributor_name: contributorName || null,
-        contributor_email: rawEmail || null,
-        message: message || null,
-        amount: rawAmount,
-        currency,
-        payment_status: 'pending',
-        raw_event: 'transaction.initialize',
+    // Persist the pending transaction before returning the checkout URL.
+    const { error: recordError } = await supabaseAdmin.from('support_payments').insert({
+      reference,
+      contributor_name: contributorName || null,
+      contributor_email: rawEmail || null,
+      message: message || null,
+      amount: rawAmount,
+      currency,
+      payment_status: 'pending',
+      raw_event: 'transaction.initialize',
+    });
+    if (recordError) {
+      console.error('create-support-payment record error:', recordError.message);
+      return res.status(503).json({
+        error: 'Unable to save this payment before checkout. Please try again shortly.',
       });
     }
 

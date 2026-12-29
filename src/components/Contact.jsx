@@ -141,7 +141,7 @@ export default function Contact({ initialSubject = '', headingLevel = 'section' 
               </h2>
             )}
             <p className="mt-4 text-base text-slate-600 leading-relaxed">
-              Have a website, custom web application, API integration, or Paystack checkout in mind? Share a quick overview and I will get back to you.
+              Have a website, custom web application, API integration, or payment checkout in mind? Share a quick overview and I will get back to you.
             </p>
 
             <div className="mt-8 pt-6 border-t border-slate-200 space-y-4">

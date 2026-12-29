@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Heart, ArrowRight, CreditCard, Coins } from 'lucide-react';
+import { Heart, ArrowRight, CreditCard, Coins, WalletCards } from 'lucide-react';
 
 export function FloatingGiftButton() {
   const location = useLocation();
@@ -21,7 +21,7 @@ export function FloatingGiftButton() {
     <a
       href="/#support"
       onClick={handleClick}
-      aria-label="Gift Me via Paystack or Crypto"
+      aria-label="Gift Me via Paystack, Pesapal, Google Pay, or Crypto"
       className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-[0_10px_28px_-8px_rgba(37,99,235,0.55)] hover:bg-blue-700 hover:-translate-y-0.5 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 whitespace-nowrap"
     >
       <Heart className="w-4 h-4 fill-current" />
@@ -46,6 +46,11 @@ export function GiftMeBanner() {
             <span className="inline-flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5 text-blue-600" />
               <span>Paystack (Card, M-Pesa, Bank)</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <WalletCards className="w-3.5 h-3.5 text-blue-600" />
+              <span>Pesapal (Google Pay when enabled)</span>
             </span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">

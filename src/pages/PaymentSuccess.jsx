@@ -14,12 +14,24 @@ import { formatCurrency } from '../config/siteConfig.js';
 export default function PaymentSuccess() {
   const [searchParams] = useSearchParams();
   const providerParam = (searchParams.get('provider') || '').toLowerCase();
+  const pesapalTrackingId =
+    searchParams.get('OrderTrackingId') || searchParams.get('orderTrackingId') || '';
+  const pesapalReference =
+    searchParams.get('OrderMerchantReference') ||
+    searchParams.get('orderMerchantReference') ||
+    '';
   const orderId = searchParams.get('order_id') || '';
   const npPaymentId = searchParams.get('NP_id') || '';
   const paystackRef = searchParams.get('reference') || searchParams.get('trxref') || '';
 
   const isCrypto = providerParam === 'nowpayments' || Boolean(orderId || npPaymentId);
-  const displayRef = isCrypto ? orderId || npPaymentId : paystackRef;
+  const isPesapal = providerParam === 'pesapal';
+  const displayRef = isPesapal
+    ? pesapalReference || pesapalTrackingId
+    : isCrypto
+      ? orderId || npPaymentId
+      : paystackRef;
+  const providerName = isPesapal ? 'Pesapal' : isCrypto ? 'NOWPayments' : 'Paystack';
 
   const [state, setState] = useState(displayRef ? 'verifying' : 'missing'); // verifying | verified | pending | failed | missing
   const [payment, setPayment] = useState(null);
@@ -31,10 +43,19 @@ export default function PaymentSuccess() {
     setError('');
 
     try {
-      const endpoint = isCrypto ? '/api/verify-crypto-payment' : '/api/verify-support-payment';
-      const bodyPayload = isCrypto
-        ? { orderId, paymentId: npPaymentId }
-        : { reference: paystackRef };
+      const endpoint = isPesapal
+        ? '/api/verify-pesapal-payment'
+        : isCrypto
+          ? '/api/verify-crypto-payment'
+          : '/api/verify-support-payment';
+      const bodyPayload = isPesapal
+        ? {
+            orderTrackingId: pesapalTrackingId,
+            merchantReference: pesapalReference,
+          }
+        : isCrypto
+          ? { orderId, paymentId: npPaymentId }
+          : { reference: paystackRef };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -62,21 +83,27 @@ export default function PaymentSuccess() {
         setState('pending');
         setError(
           data?.error ||
-            'Your crypto payment is awaiting blockchain confirmations. Please check again shortly.'
+            `Your ${providerName} payment is still processing. Please check again shortly.`
         );
         return;
       }
 
       setState('failed');
-      setError(
-        data?.error ||
-          `This transaction could not be confirmed by ${isCrypto ? 'NOWPayments' : 'Paystack'}.`
-      );
+      setError(data?.error || `This transaction could not be confirmed by ${providerName}.`);
     } catch {
       setState('failed');
       setError('Unable to reach the server to verify this payment.');
     }
-  }, [displayRef, isCrypto, orderId, npPaymentId, paystackRef]);
+  }, [
+    displayRef,
+    isCrypto,
+    isPesapal,
+    orderId,
+    npPaymentId,
+    paystackRef,
+    pesapalReference,
+    pesapalTrackingId,
+  ]);
 
   useEffect(() => {
     verify();
@@ -97,7 +124,7 @@ export default function PaymentSuccess() {
               <p className="mt-3 text-sm text-slate-600 leading-relaxed">
                 Please wait while we confirm transaction{' '}
                 <span className="font-mono text-slate-800">{displayRef}</span> directly with{' '}
-                {isCrypto ? 'NOWPayments' : 'Paystack'}.
+                {providerName}.
               </p>
             </>
           )}
@@ -112,7 +139,7 @@ export default function PaymentSuccess() {
               </h1>
               <p className="mt-3 text-sm text-slate-600 leading-relaxed">
                 Your contribution has been verified server-side with{' '}
-                {isCrypto ? 'NOWPayments' : 'Paystack'} and recorded securely.
+                {providerName} and recorded securely.
               </p>
 
               <dl className="mt-6 pt-6 border-t border-slate-100 text-left space-y-3 text-sm">
@@ -129,6 +156,12 @@ export default function PaymentSuccess() {
                   <dt className="text-slate-500">Reference</dt>
                   <dd className="font-mono text-xs text-slate-800">{payment.reference}</dd>
                 </div>
+                {payment.paymentMethod && (
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-slate-500">Payment method</dt>
+                    <dd className="font-medium text-slate-800">{payment.paymentMethod}</dd>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-slate-500">Verification</dt>
                   <dd className="inline-flex items-center gap-1 text-emerald-700 font-medium">

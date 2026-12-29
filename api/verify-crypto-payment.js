@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     const orderId = body.orderId ? String(body.orderId).trim() : '';
     const npPaymentId = body.paymentId ? String(body.paymentId).trim() : '';
 
-    if (orderId && !ORDER_ID_PATTERN.test(orderId)) {
+    if (!orderId || !ORDER_ID_PATTERN.test(orderId)) {
       return res.status(400).json({ verified: false, error: 'Invalid crypto order reference.' });
     }
     if (npPaymentId && !NP_ID_PATTERN.test(npPaymentId)) {
@@ -57,36 +57,44 @@ export default async function handler(req, res) {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({
+        verified: false,
+        error: 'Crypto payment records are not configured on this server yet.',
+      });
+    }
 
     // First check server-verified status in Supabase (updated by signed IPN webhook)
-    if (supabaseAdmin && orderId) {
-      const { data: existing } = await supabaseAdmin
-        .from('support_payments')
-        .select('reference, amount, currency, payment_status, crypto_currency, verified_at')
-        .eq('reference', orderId)
-        .maybeSingle();
+    const { data: existing, error: lookupError } = await supabaseAdmin
+      .from('support_payments')
+      .select('reference, amount, currency, payment_status, payment_provider, crypto_currency, verified_at')
+      .eq('reference', orderId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing || existing.payment_provider !== 'nowpayments') {
+      return res.status(404).json({ verified: false, error: 'Crypto payment reference was not found.' });
+    }
 
-      if (existing?.payment_status === 'success') {
-        return res.status(200).json({
-          verified: true,
-          provider: 'nowpayments',
-          payment: {
-            reference: existing.reference,
-            amount: Number(existing.amount),
-            currency: existing.currency,
-            cryptoCurrency: existing.crypto_currency,
-            verifiedAt: existing.verified_at,
-          },
-        });
-      }
+    if (existing.payment_status === 'success') {
+      return res.status(200).json({
+        verified: true,
+        provider: 'nowpayments',
+        payment: {
+          reference: existing.reference,
+          amount: Number(existing.amount),
+          currency: existing.currency,
+          cryptoCurrency: existing.crypto_currency,
+          verifiedAt: existing.verified_at,
+        },
+      });
+    }
 
-      if (existing && (existing.payment_status === 'failed' || existing.payment_status === 'abandoned')) {
-        return res.status(200).json({
-          verified: false,
-          status: existing.payment_status,
-          error: 'This crypto payment expired or did not complete.',
-        });
-      }
+    if (existing.payment_status === 'failed' || existing.payment_status === 'abandoned') {
+      return res.status(200).json({
+        verified: false,
+        status: existing.payment_status,
+        error: 'This crypto payment expired or did not complete.',
+      });
     }
 
     // Optional live status lookup via NOWPayments API when paymentId & API key are available
@@ -104,29 +112,41 @@ export default async function handler(req, res) {
       if (npRes.ok) {
         const tx = await npRes.json();
         const txStatus = String(tx?.payment_status || '').toLowerCase();
-        const ref = tx?.order_id ? String(tx.order_id) : orderId;
+        const ref = String(tx?.order_id || '');
         const amount = Number(tx?.price_amount);
         const currency = String(tx?.price_currency || 'USD').toUpperCase();
         const payCurrency = tx?.pay_currency ? String(tx.pay_currency).toLowerCase() : null;
 
-        if (txStatus === 'finished' && Number.isFinite(amount) && amount > 0) {
+        if (ref !== orderId) {
+          return res.status(400).json({
+            verified: false,
+            error: 'NOWPayments transaction does not match the requested order.',
+          });
+        }
+
+        if (
+          txStatus === 'finished' &&
+          Number.isFinite(amount) &&
+          amount > 0 &&
+          Number(amount.toFixed(2)) === Number(Number(existing.amount).toFixed(2)) &&
+          currency === String(existing.currency).toUpperCase()
+        ) {
           const verifiedAt = new Date().toISOString();
-          if (supabaseAdmin && ref) {
-            await supabaseAdmin.from('support_payments').upsert(
-              {
-                reference: ref,
-                amount,
-                currency,
-                payment_status: 'success',
-                payment_provider: 'nowpayments',
-                external_payment_id: String(tx.payment_id || npPaymentId),
-                crypto_currency: payCurrency,
-                channel: 'crypto',
-                raw_event: 'nowpayments.verify',
-                verified_at: verifiedAt,
-              },
-              { onConflict: 'reference' }
-            );
+          const { error: updateError } = await supabaseAdmin
+            .from('support_payments')
+            .update({
+              amount,
+              currency,
+              payment_status: 'success',
+              external_payment_id: String(tx.payment_id || npPaymentId),
+              crypto_currency: payCurrency,
+              channel: 'crypto',
+              raw_event: 'nowpayments.verify',
+              verified_at: verifiedAt,
+            })
+            .eq('reference', orderId);
+          if (updateError) {
+            throw updateError;
           }
           return res.status(200).json({
             verified: true,
@@ -138,6 +158,12 @@ export default async function handler(req, res) {
               cryptoCurrency: payCurrency,
               verifiedAt,
             },
+          });
+        }
+        if (txStatus === 'finished') {
+          return res.status(400).json({
+            verified: false,
+            error: 'NOWPayments transaction amount or currency does not match the invoice.',
           });
         }
 
