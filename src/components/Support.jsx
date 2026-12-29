@@ -10,7 +10,10 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { siteConfig, formatCurrency } from '../config/siteConfig.js';
-import { resolveTurnstileToken } from '../utils/turnstile.js';
+import {
+  resolveTurnstileToken,
+  wasTurnstileConsumed,
+} from '../utils/turnstile.js';
 import TurnstileWidget from './TurnstileWidget.jsx';
 
 export default function Support() {
@@ -78,6 +81,7 @@ export default function Support() {
     }
 
     setSubmitting(true);
+    let resetTurnstile = false;
     try {
       const endpoint =
         method === 'crypto'
@@ -111,6 +115,7 @@ export default function Support() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      resetTurnstile = wasTurnstileConsumed(response) || response.ok;
 
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
@@ -157,10 +162,13 @@ export default function Support() {
           ? 'Crypto checkout could not be reached. Please try again later.'
           : `${method === 'pesapal' ? 'Pesapal' : 'Payment'} checkout could not be reached. Please try again later.`
       );
+      resetTurnstile = true;
     } finally {
       setSubmitting(false);
-      setTurnstileToken('');
-      setTurnstileResetKey((k) => k + 1);
+      if (resetTurnstile) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
     }
   }
 

@@ -107,6 +107,7 @@ export default async function handler(req, res) {
     if (!turnstileCheck.ok) {
       return res.status(turnstileCheck.status).json({ error: turnstileCheck.error });
     }
+    res.setHeader('X-Turnstile-Consumed', 'true');
 
     // Paystack requires an email field to initialize checkout
     const paystackEmail = rawEmail || 'supporter@victortechsolution.example';

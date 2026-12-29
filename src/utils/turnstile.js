@@ -3,3 +3,7 @@ export function resolveTurnstileToken(stateToken, formToken) {
   if (typeof stateToken === 'string' && stateToken.trim()) return stateToken;
   return '';
 }
+
+export function wasTurnstileConsumed(response) {
+  return response?.headers?.get('x-turnstile-consumed') === 'true';
+}

@@ -109,6 +109,7 @@ export default async function handler(req, res) {
     if (!turnstileCheck.ok) {
       return res.status(turnstileCheck.status).json({ error: turnstileCheck.error });
     }
+    res.setHeader('X-Turnstile-Consumed', 'true');
 
     const reference = `VTS-PS-${Date.now()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
     const { first_name, last_name } = getBillingName(body.name);
