@@ -10,7 +10,7 @@ export const siteConfig = {
     'Building modern digital experiences through technology, creativity and innovation.',
   heroDescription:
     'I partner with founders, growing businesses, and teams to design and engineer fast, dependable web applications—from responsive interfaces to Supabase databases and Paystack payment workflows.',
-  profileImage: '/src/assets/images/victor-profile.jpeg',
+  profileImage: '/src/assets/images/jkv.jpg',
   profileImageAlt: 'Victor – Founder of Victor Tech Solution',
   contactEmail: 'victortech035@gmail.com', // Replace with your real email address
   whatsappPhone:"254745223602", // Replace with digits in international format, e.g. '254712345678'
