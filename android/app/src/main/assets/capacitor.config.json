@@ -1,8 +1,0 @@
-{
-	"appId": "com.victortechsolution.app",
-	"appName": "Victor Tech Solution",
-	"webDir": "dist",
-	"android": {
-		"allowMixedContent": false
-	}
-}
