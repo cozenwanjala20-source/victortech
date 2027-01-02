@@ -1,0 +1,6 @@
+{
+  "name": "Victor Tech Solution",
+  "description": "Professional full-stack developer portfolio for Victor Tech Solution showcasing web projects, technical skills, services, Paystack support checkout, and location distance finder.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
